@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Villain Coding Challenge</title>
+    <script src="https://cdn.jsdelivr.net/pyodide/v0.24.1/full/pyodide.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Courier New', monospace;
+            background: #0a0a0a;
+            color: #fff;
+            overflow: hidden;
+        }
+
+        /* Intro Screen */
+        #intro-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: #000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+
+        #intro-screen.hidden {
+            display: none;
+        }
+
+        #intro-video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        #skip-btn {
+            position: absolute;
+            bottom: 30px;
+            right: 30px;
+            padding: 12px 24px;
+            background: rgba(255, 0, 0, 0.8);
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            transition: background 0.3s;
+        }
+
+        #skip-btn:hover {
+            background: rgba(255, 0, 0, 1);
+        }
+
+        #loading-text {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 20px;
+            color: #ff0000;
+        }
+
+        /* Main Coding Interface */
+        #coding-env {
+            display: none;
+            height: 100vh;
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: auto 1fr auto;
+        }
+
+        #coding-env.active {
+            display: grid;
+        }
+
+        /* Header */
+        #header {
+            grid-column: 1 / -1;
+            background: #1a1a1a;
+            padding: 15px 30px;
+            border-bottom: 2px solid #ff0000;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        #progress {
+            font-size: 18px;
+            color: #ff0000;
+            font-weight: bold;
+        }
+
+        /* Question Panel */
+        #question-panel {
+            background: #0f0f0f;
+            padding: 30px;
+            overflow-y: auto;
+            border-right: 2px solid #ff0000;
+        }
+
+        #question-title {
+            font-size: 24px;
+            color: #ff0000;
+            margin-bottom: 20px;
+        }
+
+        #question-description {
+            line-height: 1.8;
+            margin-bottom: 20px;
+            color: #ccc;
+        }
+
+        .example {
+            background: #1a1a1a;
+            padding: 15px;
+            margin: 10px 0;
+            border-left: 3px solid #ff0000;
+        }
+
+        /* Code Editor Panel */
+        #editor-panel {
+            background: #0a0a0a;
+            display: flex;
+            flex-direction: column;
+        }
+
+        #code-editor {
+            flex: 1;
+            background: #1a1a1a;
+            color: #fff;
+            padding: 20px;
+            font-family: 'Courier New', monospace;
+            font-size: 16px;
+            border: none;
+            resize: none;
+            outline: none;
+            white-space: pre;
+        }
+
+        #output-panel {
+            background: #0f0f0f;
+            border-top: 2px solid #ff0000;
+            padding: 15px 20px;
+            max-height: 150px;
+            overflow-y: auto;
+            font-size: 14px;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+
+        #output-panel.success {
+            color: #00ff00;
+        }
+
+        #output-panel.error {
+            color: #ff4444;
+        }
+
+        /* Footer Controls (Simplified for only the Submit button) */
+        #footer {
+            grid-column: 1 / -1;
+            background: #1a1a1a;
+            padding: 10px 30px;
+            border-top: 2px solid #ff0000;
+            display: flex;
+            justify-content: flex-end; /* Aligns submit button to the right */
+            align-items: center;
+            position: relative; 
+            z-index: 50; 
+        }
+
+        /* Submit Button */
+        #submit-btn {
+            padding: 12px 40px;
+            background: #ff0000;
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            transition: all 0.3s;
+        }
+
+        #submit-btn:hover:not(:disabled) {
+            background: #cc0000;
+            transform: scale(1.05);
+        }
+
+        #submit-btn:disabled {
+            background: #666;
+            cursor: not-allowed;
+        }
+
+        /* Combined Villain Dialogue and Mini-Screen Container */
+        #villain-dialogue-container {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            display: flex; 
+            align-items: flex-end; /* Aligns content to the bottom */
+            z-index: 100;
+        }
+
+        #villain-mini {
+            width: 150px; 
+            height: 150px;
+            border: 3px solid #ff0000;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 0 20px rgba(255, 0, 0, 0.5);
+            margin-right: 15px; 
+        }
+
+        #villain-mini video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        #villain-dialogue {
+            width: 300px; 
+            color: #ff6666;
+            font-style: italic;
+            font-size: 16px;
+            background: rgba(0, 0, 0, 0.7);
+            border: 1px solid #ff0000;
+            padding: 10px;
+            border-radius: 5px;
+            word-wrap: break-word; 
+            overflow-wrap: break-word;
+            margin-bottom: 25px; 
+        }
+
+        /* Screen Shake Effect */
+        @keyframes shake {
+            0%, 100% { transform: translate(0, 0); }
+            10%, 30%, 50%, 70%, 90% { transform: translate(-10px, 0); }
+            20%, 40%, 60%, 80% { transform: translate(10px, 0); }
+        }
+
+        @keyframes redFlash {
+            0%, 100% { background: #0a0a0a; }
+            50% { background: rgba(255, 0, 0, 0.3); }
+        }
+
+        .shake {
+            animation: shake 0.5s, redFlash 0.5s;
+        }
+
+        /* Victory Screen */
+        #victory-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: rgba(0, 0, 0, 0.95);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            z-index: 1000;
+        }
+
+        #victory-screen.show {
+            display: flex;
+        }
+
+        #victory-screen h1 {
+            font-size: 60px;
+            color: #00ff00;
+            margin-bottom: 30px;
+            animation: pulse 1s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+        }
+
+        #victory-screen p {
+            font-size: 24px;
+            color: #fff;
+        }
+    </style>
+</head>
+<body>
+    <div id="intro-screen">
+    <video id="intro-video" autoplay loop muted>
+        <source src="0.mp4" type="video/mp4">
+        </video>
+    <audio id="intro-audio" loop>
+        <source src="i1.mp3" type="audio/mp3">
+    </audio>
+    
+    <div id="loading-text">Loading Python Environment...</div>
+    <button id="skip-btn" style="display: none;">BEGIN THE CHALLENGE</button>
+</div>
+
+    <div id="coding-env">
+        <div id="header">
+            <h2 style="color: #ff0000;">⚔️ VILLAIN'S CODING TRIAL</h2>
+            <div id="progress">Question: <span id="current-q">1</span> / 5 | Solved: <span id="solved-count">0</span></div>
+        </div>
+
+        <div id="question-panel">
+            <h3 id="question-title"></h3>
+            <div id="question-description"></div>
+        </div>
+
+        <div id="editor-panel">
+            <textarea id="code-editor" spellcheck="false"></textarea>
+            <div id="output-panel"></div>
+        </div>
+
+        <div id="footer">
+            <button id="submit-btn">SUBMIT CODE</button>
+        </div>
+    </div>
+
+    <div id="villain-dialogue-container" style="display: none;">
+        <div id="villain-mini">
+            <video autoplay loop muted>
+                <source src="0.mp4" type="video/mp4">
+            </video>
+        </div>
+        <div id="villain-dialogue">Hmph... let's see if you're worthy of my time.</div>
+    </div>
+
+
+    <div id="victory-screen">
+        <h1>🎉 CONGRATULATIONS! 🎉</h1>
+        <p>You've proven yourself worthy... for now.</p>
+    </div>
+
+    <script>
+        // Questions Database with Real Test Cases
+        const questions = [
+            {
+                title: "1. Two Sum",
+                description: `Given an array of integers nums and an integer target, return indices of the two numbers that add up to target.
+
+You may assume that each input has exactly one solution.`,
+                examples: [
+                    { input: "nums = [2,7,11,15], target = 9", output: "[0,1]", explanation: "nums[0] + nums[1] = 9" },
+                    { input: "nums = [3,2,4], target = 6", output: "[1,2]" }
+                ],
+                template: `def two_sum(nums, target):
+    # Hash map approach for O(n) complexity
+    num_map = {}
+    for i, num in enumerate(nums):
+        complement = target - num
+        if complement in num_map:
+            return [num_map[complement], i]
+        num_map[num] = i
+    return [] # Should not happen based on problem constraints`,
+                testCases: [
+                    { input: [[2,7,11,15], 9], output: [0,1] },
+                    { input: [[3,2,4], 6], output: [1,2] },
+                    { input: [[3,3], 6], output: [0,1] },
+                    // Corrected Test Case 4: [5, 3] sum to 8. Indices [1, 2]
+                    { input: [[1,5,3,7], 8], output: [1,2] } 
+                ],
+                functionName: 'two_sum'
+            },
+            {
+                title: "2. Reverse String",
+                description: `Write a function that reverses a string. The input string is given as a list of characters.
+
+You must do this by modifying the input list in-place with O(1) extra memory.`,
+                examples: [
+                    { input: 's = ["h","e","l","l","o"]', output: '["o","l","l","e","h"]' },
+                    { input: 's = ["H","a","n","n","a","h"]', output: '["h","a","n","n","a","H"]' }
+                ],
+                template: `def reverse_string(s):
+    # Your code here - modify s in-place
+    pass`,
+                testCases: [
+                    { input: [['h','e','l','l','o']], output: ['o','l','l','e','h'] },
+                    { input: [['H','a','n','n','a','h']], output: ['h','a','n','n','a','H'] },
+                    { input: [['a']], output: ['a'] },
+                    { input: [['a','b']], output: ['b','a'] }
+                ],
+                functionName: 'reverse_string',
+                inPlace: true
+            },
+            {
+                title: "3. FizzBuzz",
+                description: `Given an integer n, return a list where:
+- For multiples of 3, add "Fizz"
+- For multiples of 5, add "Buzz"
+- For multiples of both 3 and 5, add "FizzBuzz"
+- Otherwise, add the number as a string`,
+                examples: [
+                    { input: 'n = 3', output: '["1","2","Fizz"]' },
+                    { input: 'n = 5', output: '["1","2","Fizz","4","Buzz"]' },
+                    { input: 'n = 15', output: '["1","2","Fizz","4","Buzz","Fizz","7","8","Fizz","Buzz","11","Fizz","13","14","FizzBuzz"]' }
+                ],
+                template: `def fizz_buzz(n):
+    # Your code here
+    pass`,
+                testCases: [
+                    { input: [3], output: ["1","2","Fizz"] },
+                    { input: [5], output: ["1","2","Fizz","4","Buzz"] },
+                    { input: [15], output: ["1","2","Fizz","4","Buzz","Fizz","7","8","Fizz","Buzz","11","Fizz","13","14","FizzBuzz"] }
+                ],
+                functionName: 'fizz_buzz'
+            },
+            {
+                title: "4. Is Palindrome",
+                description: `Given a string s, return True if it is a palindrome, False otherwise.
+
+A string is a palindrome when it reads the same forward and backward.`,
+                examples: [
+                    { input: 's = "racecar"', output: 'True' },
+                    { input: 's = "hello"', output: 'False' },
+                    { input: 's = "a"', output: 'True' }
+                ],
+                template: `def is_palindrome(s):
+    # Your code here
+    pass`,
+                testCases: [
+                    { input: ["racecar"], output: true },
+                    { input: ["hello"], output: false },
+                    { input: ["a"], output: true },
+                    { input: ["ab"], output: false },
+                    { input: ["aba"], output: true }
+                ],
+                functionName: 'is_palindrome'
+            },
+            {
+                title: "5. Maximum Subarray Sum",
+                description: `Given an integer array nums, find the contiguous subarray with the largest sum and return its sum.`,
+                examples: [
+                    { input: 'nums = [-2,1,-3,4,-1,2,1,-5,4]', output: '6', explanation: '[4,-1,2,1] has the largest sum = 6' },
+                    { input: 'nums = [1]', output: '1' },
+                    { input: 'nums = [5,4,-1,7,8]', output: '23' }
+                ],
+                template: `def max_subarray(nums):
+    # Your code here
+    pass`,
+                testCases: [
+                    { input: [[-2,1,-3,4,-1,2,1,-5,4]], output: 6 },
+                    { input: [[1]], output: 1 },
+                    { input: [[5,4,-1,7,8]], output: 23 },
+                    { input: [[-1,-2,-3]], output: -1 }
+                ],
+                functionName: 'max_subarray'
+            }
+        ];
+
+        // Villain Dialogues with Audio Files
+        const dialogues = {
+            idle: [
+                { text: "Is this taking you forever? Pathetic.", audio: "1.mp3" },
+                { text: "Unexpectable you disappoint me", audio: "2.mp3" },
+                { text: "I've seen snails code faster than this.", audio: "4.mp3" },
+                { text: "Are you even trying, or just wasting my time?", audio: "13.mp3" },
+                { text: "The silence of incompetence is deafening.", audio: "7.mp3" }
+            ],
+            wrong: [
+                { text: "WRONG! Did you even think before submitting?", audio: "14.mp3" },
+                { text: "Laughable. Your logic is as broken as your spirit.", audio: "15.mp3" },
+                { text: "Is this a joke? Try again, fool.", audio: "6.mp3" },
+                { text: "Unacceptable! You disappoint me.", audio: "a1.mp3" }
+            ],
+            error_severe: [
+                { text: "Failure Suits you but try again anyways", audio: "8.mp3" }, 
+                { text: "An unhandled exception? Pathetic debugging!", audio: "p1.mp3" }
+            ],
+            correct: [
+                { text: "Got Lucky lets see if it continues", audio: "9.mp3" },
+                { text: "Barely adequate. Move to the next challenge.", audio: "10.mp3" },
+                { text: "Time ticks away just like your chances", audio: "11.mp3" }
+            ],
+            victory: [
+                { text: "Hmm, acceptable but don't get cocky", audio: "13.mp3" },
+                { text: "Fine but real challenge awaits", audio: "5.mp3" },
+                { text: "You are worthy... for now.", audio: "15.mp3" }
+            ]
+        };
+
+        // Audio player for villain dialogues
+        let currentAudio = null;
+        // NEW: Intro Audio variable - **FIXED** to only declare it
+        // The element reference is done in the Elements section
+        
+        // State
+        let currentQuestion = 0;
+        let solvedCount = 0;
+        let idleTimer = null;
+        let pyodide = null;
+        // NEW: For Python print() capture
+        let pythonPrintOutput = [];
+
+        // Elements
+        const introScreen = document.getElementById('intro-screen');
+        const loadingText = document.getElementById('loading-text');
+        const codingEnv = document.getElementById('coding-env');
+        const villainDialogueContainer = document.getElementById('villain-dialogue-container');
+        const skipBtn = document.getElementById('skip-btn');
+        const submitBtn = document.getElementById('submit-btn');
+        const codeEditor = document.getElementById('code-editor');
+        const questionTitle = document.getElementById('question-title');
+        const questionDescription = document.getElementById('question-description');
+        const villainDialogue = document.getElementById('villain-dialogue');
+        const currentQSpan = document.getElementById('current-q');
+        const solvedCountSpan = document.getElementById('solved-count');
+        const victoryScreen = document.getElementById('victory-screen');
+        const outputPanel = document.getElementById('output-panel');
+        
+        // **FIXED:** Element declaration for the intro audio
+        const introAudio = document.getElementById('intro-audio'); 
+        let audioPlayed = false; // Flag to prevent replaying on multiple clicks
+
+        // Initialize Pyodide
+        async function initPyodide() {
+            try {
+                loadingText.textContent = 'Loading Python Environment...';
+                
+                // **FIXED:** Removed the redundant `new Audio("i1.mp3")` call.
+                // The introAudio element is now referenced directly via const introAudio.
+                // Its loop property is set in the HTML.
+                
+                pyodide = await loadPyodide({
+                    // Output handlers to capture Python's stdout and stderr
+                    stdout: (msg) => {
+                        pythonPrintOutput.push(msg);
+                        console.log(`Python Print: ${msg}`);
+                    },
+                    stderr: (msg) => {
+                        pythonPrintOutput.push(msg);
+                    }
+                });
+                loadingText.style.display = 'none';
+                skipBtn.style.display = 'block';
+            } catch (error) {
+                loadingText.textContent = 'Error loading Python. Please refresh.';
+                console.error('Pyodide load error:', error);
+            }
+        }
+
+        // **NEW FIX:** Event listener for any click on the intro screen
+        introScreen.addEventListener('click', () => {
+            if (!audioPlayed && introAudio) {
+                // Play audio on first user click anywhere on the screen
+                introAudio.play().then(() => {
+                    console.log("Intro audio started successfully on screen click.");
+                    audioPlayed = true; // Set flag to true after successful play
+                }).catch(err => {
+                    console.error('Intro audio failed to play on initial screen click:', err);
+                });
+            }
+            // The skip button click still triggers the screen transition, 
+            // so this just handles the audio start.
+        });
+
+        // Start Challenge
+        skipBtn.addEventListener('click', () => {
+            // Stop intro audio when skipping the intro screen
+            if (introAudio) {
+                introAudio.pause();
+                introAudio.currentTime = 0;
+            }
+
+            // Ensure main audio starts if it hasn't yet (though the new introScreen click listener should handle it)
+            if (!audioPlayed && introAudio) {
+                introAudio.play().catch(err => console.error('Failed to play intro audio on skip click:', err)); 
+                audioPlayed = true;
+            }
+
+            introScreen.classList.add('hidden');
+            codingEnv.classList.add('active');
+            villainDialogueContainer.style.display = 'flex';
+            loadQuestion(0);
+            startIdleTimer();
+            // Ensure first dialogue plays right away
+            showDialogue(dialogues.idle); 
+        });
+
+        // Load Question
+        function loadQuestion(index) {
+            if (index >= questions.length) return;
+            
+            const q = questions[index];
+            questionTitle.textContent = q.title;
+            
+            let desc = `<p>${q.description}</p>`;
+            q.examples.forEach((ex, i) => {
+                desc += `<div class="example">
+                    <strong>Example ${i + 1}:</strong><br>
+                    <strong>Input:</strong> ${ex.input}<br>
+                    <strong>Output:</strong> ${ex.output}
+                    ${ex.explanation ? `<br><strong>Explanation:</strong> ${ex.explanation}` : ''}
+                </div>`;
+            });
+            
+            questionDescription.innerHTML = desc;
+            codeEditor.value = q.template;
+            currentQSpan.textContent = index + 1;
+            outputPanel.textContent = '';
+            outputPanel.className = '';
+        }
+
+        // Execute Python Code (Function is fully corrected from previous interaction)
+        async function executeCode(code, testCases, functionName, inPlace = false) {
+            try {
+                // NEW: Reset print output before running new code
+                pythonPrintOutput = [];
+                // Load the user's code
+                await pyodide.runPythonAsync(code);
+                
+                let allPassed = true;
+                let results = [];
+
+                for (let i = 0; i < testCases.length; i++) {
+                    const testCase = testCases[i];
+                    const inputArgs = testCase.input;
+                    const expectedOutput = testCase.output;
+
+                    try {
+                        let final_result; // Use a dedicated local variable for the output of this test case
+                        
+                        if (inPlace) {
+                            // For in-place functions (Question 2: Reverse String)
+                            const inputCopy = pyodide.toPy(inputArgs[0]); // Convert JS array to Py list/object
+                            
+                            // Call the function in-place
+                            await pyodide.runPythonAsync(
+                                `${functionName}(input_list)`,
+                                { globals: pyodide.globals.set('input_list', inputCopy) }
+                            );
+                            
+                            // Get the modified list back from the Python scope
+                            final_result = inputCopy.toJs(); 
+                        } else {
+                            // Regular function call (Questions 1, 3, 4, 5)
+                            pyodide.globals.set('test_input', inputArgs);
+                            
+                            let raw_result = await pyodide.runPythonAsync(
+                                `${functionName}(*test_input)`
+                            );
+                            
+                            // Safely convert the result
+                            final_result = raw_result && raw_result.toJs ? raw_result.toJs() : raw_result;
+                        }
+
+                        // Compare result with expected output
+                        const passed = JSON.stringify(final_result) === JSON.stringify(expectedOutput);
+                        
+                        results.push({
+                            testCase: i + 1,
+                            passed,
+                            input: inputArgs,
+                            expected: expectedOutput,
+                            got: final_result
+                        });
+
+                        if (!passed) allPassed = false;
+
+                    } catch (error) {
+                        results.push({
+                            testCase: i + 1,
+                            passed: false,
+                            error: error.message
+                        });
+                        allPassed = false;
+                    }
+                }
+
+                return { success: allPassed, results };
+
+            } catch (error) {
+                // Catches compilation or function-not-found errors
+                return { 
+                    success: false, 
+                    error: error.message,
+                    results: []
+                };
+            }
+        }
+
+        // Submit Code
+        submitBtn.addEventListener('click', async () => {
+            const code = codeEditor.value;
+            const q = questions[currentQuestion];
+            
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'RUNNING...';
+            outputPanel.textContent = 'Executing test cases...';
+            outputPanel.className = '';
+
+            try {
+                const result = await executeCode(
+                    code, 
+                    q.testCases, 
+                    q.functionName,
+                    q.inPlace
+                );
+
+                if (result.error) {
+                    // Syntax or runtime error
+                    outputPanel.className = 'error';
+                    const errorLines = result.error.split('\n');
+                    const conciseError = errorLines.slice(0, 5).join('\n') + (errorLines.length > 5 ? '\n... (see console for full traceback)' : '');
+
+                    outputPanel.textContent = `Test Results:\n✗ ERROR: Traceback (most recent call last):\n\n${conciseError}`;
+                    
+                    showDialogue(dialogues.error_severe); 
+                    document.body.classList.add('shake');
+                    setTimeout(() => document.body.classList.remove('shake'), 500);
+                } else if (result.success) {
+                    // All test cases passed
+                    solvedCount++;
+                    solvedCountSpan.textContent = solvedCount;
+                    outputPanel.className = 'success';
+                    
+                    let outputLines = [];
+                    if (pythonPrintOutput.length > 0) {
+                        outputLines.push('--- Console Output (print) ---');
+                        outputLines = outputLines.concat(pythonPrintOutput);
+                        outputLines.push('------------------------------');
+                    }
+                    outputLines.push(`✓ All ${result.results.length} test cases passed!`);
+                    outputPanel.textContent = outputLines.join('\n');
+
+
+                    showDialogue(dialogues.correct);
+                    
+                    if (solvedCount >= questions.length) { 
+                        setTimeout(() => {
+                            codingEnv.classList.remove('active');
+                            villainDialogueContainer.style.display = 'none';
+                            victoryScreen.classList.add('show');
+                            showDialogue(dialogues.victory);
+                        }, 2000);
+                    } else {
+                        setTimeout(() => {
+                            currentQuestion++;
+                            loadQuestion(currentQuestion);
+                            resetIdleTimer();
+                        }, 2500);
+                    }
+                } else {
+                    // Some test cases failed (logic error)
+                    outputPanel.className = 'error';
+                    let outputLines = [];
+                    
+                    // Add Python print output
+                    if (pythonPrintOutput.length > 0) {
+                        outputLines.push('--- Console Output (print) ---');
+                        outputLines = outputLines.concat(pythonPrintOutput);
+                        outputLines.push('------------------------------');
+                    }
+                    outputLines.push('Test Results:');
+
+                    // LeetCode-style display: show only the first failed test case's details
+                    let firstFailure = result.results.find(r => !r.passed);
+                    
+                    if (firstFailure) {
+                        if (firstFailure.error) {
+                             // Runtime error in a test case
+                            const errorLines = firstFailure.error.split('\n');
+                            const conciseError = errorLines.slice(0, 3).join('\n') + (errorLines.length > 3 ? '\n... (see console for full traceback)' : '');
+                            outputLines.push(`✗ Test ${firstFailure.testCase}: Runtime Error.`);
+                            outputLines.push(`\nTraceback:\n${conciseError}`);
+                        } else {
+                             // Logic failure
+                            outputLines.push(`✗ Test ${firstFailure.testCase} Failed.`);
+                            outputLines.push(`Input: ${JSON.stringify(firstFailure.input)}`);
+                            outputLines.push(`Expected: ${JSON.stringify(firstFailure.expected)}`);
+                            outputLines.push(`Got: ${JSON.stringify(firstFailure.got)}`);
+                        }
+                    }
+
+                    // Show success status for the rest
+                    let passedCount = result.results.filter(r => r.passed).length;
+                    outputLines.push(`\nSummary: ${passedCount}/${result.results.length} tests passed.`);
+                    
+                    outputPanel.textContent = outputLines.join('\n');
+
+                    showDialogue(dialogues.wrong);
+                    document.body.classList.add('shake');
+                    setTimeout(() => document.body.classList.remove('shake'), 500);
+                }
+            } catch (error) {
+                outputPanel.className = 'error';
+                outputPanel.textContent = `Unexpected JavaScript Error: ${error.message}`;
+                showDialogue(dialogues.wrong);
+            }
+
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'SUBMIT CODE';
+        });
+
+        // Idle Timer
+        function startIdleTimer() {
+            idleTimer = setInterval(() => {
+                showDialogue(dialogues.idle);
+            }, 90000); // 1.5 minutes
+        }
+
+        function resetIdleTimer() {
+            clearInterval(idleTimer);
+            startIdleTimer();
+        }
+
+        // Show Random Dialogue with Audio
+        function showDialogue(dialogueArray) {
+            const dialogue = dialogueArray[Math.floor(Math.random() * dialogueArray.length)];
+            villainDialogue.textContent = dialogue.text;
+            
+            // Stop any currently playing dialogue audio
+            if (currentAudio) {
+                currentAudio.pause();
+                currentAudio.currentTime = 0;
+            }
+            
+            // Play new dialogue audio
+            currentAudio = new Audio(dialogue.audio);
+            currentAudio.play().catch(err => {
+                console.log('Dialogue audio play failed (user interaction required):', err);
+            });
+        }
+
+        // Reset idle timer on typing
+        codeEditor.addEventListener('input', () => {
+            resetIdleTimer();
+        });
+
+        // Initialize on load
+        initPyodide();
+    </script>
+</body>
+</html>
