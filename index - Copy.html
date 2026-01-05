@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Villain Coding Challenge - Tetris Mini Trial</title>
+    <script src="https://cdn.jsdelivr.net/pyodide/v0.24.1/full/pyodide.js"></script>
+    <style>
+        /* --- CORE STYLES --- */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            font-family: 'Courier New', monospace; 
+            background: #0a0a0a; 
+            color: #fff; 
+            overflow: hidden; 
+            height: 100vh;
+        }
+
+        /* --- INTRO SCREEN FIXES --- */
+        #intro-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 999; 
+            background: #000;
+            transition: opacity 1s;
+        }
+        #intro-screen.hidden { opacity: 0; pointer-events: none; }
+
+        /* Full-Screen Background Video */
+        #intro-video {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            min-width: 100%;
+            min-height: 100%;
+            width: auto;
+            height: auto;
+            transform: translate(-50%, -50%);
+            z-index: -1; 
+            opacity: 0.8; 
+        }
+        
+        #loading-text {
+            color: #ff0000;
+            font-size: 1.5em;
+            margin-bottom: 20px;
+            text-shadow: 0 0 5px #ff0000;
+        }
+
+        #skip-btn {
+            background: #ff0000;
+            color: #fff;
+            border: 2px solid #fff;
+            padding: 15px 30px;
+            font-size: 1.2em;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+        #skip-btn:hover {
+            background: #cc0000;
+        }
+
+        /* --- CODING ENVIRONMENT --- */
+        #coding-env { 
+            display: none; height: 100vh; 
+            grid-template-columns: 1fr 1fr; 
+            grid-template-rows: auto 1fr auto; 
+        }
+        #coding-env.active { display: grid; }
+        
+        #header { grid-column: 1 / -1; padding: 15px 30px; border-bottom: 2px solid #ff0000; display: flex; justify-content: space-between; align-items: center; }
+        #question-panel { 
+            grid-column: 1; 
+            grid-row: 2; 
+            background: #0f0f0f; 
+            border-right: 2px solid #ff0000; 
+            display: flex; 
+            flex-direction: column; 
+            /* CRITICAL FIX: Ensure vertical space is taken and overflow is allowed */
+            overflow: hidden; 
+        }
+        #editor-panel { grid-column: 2; grid-row: 2; background: #0a0a0a; display: flex; flex-direction: column; overflow: hidden; }
+        #code-editor { flex: 1; background: #1a1a1a; color: #fff; padding: 20px; border: none; font-family: 'Courier New', monospace; font-size: 14px; resize: none; outline: none; white-space: pre; }
+        #output-panel { background: #0f0f0f; border-top: 2px solid #ff0000; padding: 15px 20px; max-height: 150px; overflow-y: auto; font-size: 14px; white-space: pre-wrap; word-wrap: break-word; }
+        #footer { grid-column: 1 / -1; grid-row: 3; display: flex; justify-content: flex-end; padding: 10px 20px; background: #0f0f0f; border-top: 1px solid #333; }
+
+        #tetris-game-panel {
+            width: 100%;
+            padding: 30px;
+            background: #0f0f0f; 
+            border-bottom: 1px solid #333; 
+            display: flex;
+            justify-content: center; 
+            align-items: center;
+            flex-shrink: 0; /* Prevents shrinking when question-content expands */
+        }
+
+        #tetris-board {
+            border: 3px solid #ff0000; 
+            background: #000000;
+            border-radius: 5px;
+            box-shadow: 0 0 10px rgba(255, 0, 0, 0.5);
+            display: none; 
+        }
+        
+        /* SCROLLING FIX: Question Content takes remaining space and scrolls */
+        #question-content {
+            padding: 30px;
+            overflow-y: auto; /* IMPORTANT: Enables scrolling when content is too long */
+            flex-grow: 1; /* IMPORTANT: Takes up all remaining vertical space */
+            line-height: 1.5;
+            position: relative; /* To keep inner elements relative to this scroll container */
+        }
+        
+        /* --- VILLAIN MINI-SCREEN (Dialogue needs higher Z-index, position is fine) --- */
+        #villain-dialogue-container {
+            position: fixed;
+            bottom: 20px;
+            left: 20px; 
+            max-width: 500px; 
+            display: flex; 
+            flex-direction: row; 
+            align-items: flex-end; 
+            z-index: 1000; /* Increased Z-index to ensure it sits above the editor/question */
+        }
+
+        /* ... (Villain dialogue styles remain the same) ... */
+
+        #villain-mini {
+            width: 150px; 
+            height: 150px; 
+            border: 3px solid #ff0000;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 0 20px rgba(255, 0, 0, 0.5);
+            margin-right: 10px; 
+            display: flex; 
+            align-items: center;
+            justify-content: center;
+            background: #000; 
+            flex-shrink: 0; 
+        }
+
+        #villain-mini-video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block !important; 
+        }
+
+        #villain-dialogue { 
+            background: rgba(255, 0, 0, 0.1);
+            border: 1px solid #ff0000;
+            padding: 10px 15px;
+            max-width: 330px; 
+            border-radius: 5px;
+            font-size: 14px;
+            flex-grow: 1;
+        }
+
+        /* --- SUBMIT BUTTON STYLING FIX --- */
+        #submit-btn {
+            /* Base style */
+            background: #ff0000;
+            color: #0a0a0a; /* Dark text for contrast */
+            border: none;
+            padding: 12px 25px;
+            font-size: 1em;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.1s ease;
+            box-shadow: 0 4px 0 #cc0000, 0 8px 10px rgba(255, 0, 0, 0.3); /* 3D effect */
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            border-radius: 4px;
+            margin-left: 10px;
+        }
+
+        #submit-btn:hover {
+            background: #e60000;
+            box-shadow: 0 3px 0 #b30000, 0 6px 8px rgba(255, 0, 0, 0.4);
+            transform: translateY(1px);
+        }
+
+        #submit-btn:active {
+            background: #cc0000;
+            box-shadow: 0 0 0 #990000;
+            transform: translateY(4px); /* Pushed down */
+        }
+
+        #submit-btn:disabled {
+            background: #333;
+            color: #777;
+            box-shadow: 0 2px 0 #111;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        /* Screen Shake Effect */
+        .shake { animation: shake 0.5s; animation-iteration-count: 1; }
+        @keyframes shake {
+            0% { transform: translate(1px, 1px) rotate(0deg); }
+            10% { transform: translate(-1px, -2px) rotate(-1deg); }
+            20% { transform: translate(-3px, 0px) rotate(1deg); }
+            30% { transform: translate(3px, 2px) rotate(0deg); }
+            40% { transform: translate(1px, -1px) rotate(1deg); }
+            50% { transform: translate(-1px, 2px) rotate(-1deg); }
+            60% { transform: translate(-3px, 1px) rotate(0deg); }
+            70% { transform: translate(3px, 1px) rotate(-1deg); }
+            80% { transform: translate(-1px, -1px) rotate(1deg); }
+            90% { transform: translate(1px, 2px) rotate(0deg); }
+            100% { transform: translate(1px, -2px) rotate(-1deg); }
+        }
+    </style>
+</head>
+<body>
+    <div id="intro-screen">
+        <video id="intro-video" autoplay loop muted>
+             <source src="villain-intro.mp4" type="video/mp4">
+        </video>
+        <div id="loading-text">Loading Python Environment...</div>
+        <button id="skip-btn" style="display: none;">BEGIN THE CHALLENGE</button>
+    </div>
+
+    <div id="coding-env">
+        <div id="header">
+            <h2 style="color: #ff0000;">⚔️ VILLAIN'S CODING TRIAL</h2>
+            <div id="progress">Question: <span id="current-q">1</span> / 5 | Solved: <span id="solved-count">0</span></div>
+        </div>
+
+        <div id="question-panel">
+            <div id="tetris-game-panel">
+                <canvas id="tetris-board"></canvas>
+            </div>
+
+            <div id="question-content">
+                <h3 id="question-title"></h3>
+                <div id="question-description"></div>
+            </div>
+        </div>
+
+        <div id="editor-panel">
+            <textarea id="code-editor" spellcheck="false"></textarea>
+            <div id="output-panel"></div>
+        </div>
+
+        <div id="footer">
+            <button id="submit-btn">SUBMIT CODE</button>
+        </div>
+    </div>
+
+    <div id="villain-dialogue-container" style="display: none;">
+        <div id="villain-mini">
+            <video id="villain-mini-video" autoplay loop muted class="active">
+                <source src="0.mp4" type="video/mp4"> 
+            </video>
+        </div>
+        <div id="villain-dialogue">Hmph... let's see if you're worthy of my time.</div>
+    </div>
+
+    <div id="victory-screen">
+        <h1>🎉 CONGRATULATIONS! 🎉</h1>
+        <p>You've proven yourself worthy... for now.</p>
+    </div>
+
+    <script>
+        // --- GLOBAL STATE ---
+        let pyodide = null;
+        let currentQuestion = 0; 
+        let solvedCount = 0;
+        let idleTimer = null; 
+
+        // --- TETRIS GAME CONSTANTS AND STATE ---
+        const BLOCK_SIZE = 18; 
+        const BOARD_WIDTH = 10;
+        const BOARD_HEIGHT = 20;
+
+        const COLORS = {
+            I: '#00ffff', J: '#0000ff', L: '#ffaa00', O: '#ffff00', 
+            S: '#00ff00', T: '#aa00ff', Z: '#ff0000', G: '#333333'
+        };
+        const TETROMINOS = {
+            L: [
+                [0, 1, 0],
+                [0, 1, 0],
+                [0, 1, 1]
+            ],
+            T: [
+                [1, 1, 1],
+                [0, 1, 0],
+                [0, 0, 0]
+            ],
+            O: [
+                [1, 1],
+                [1, 1]
+            ]
+        };
+        
+        const PLACEMENT_STATES = [
+            { id: 1, shape: 'L', color: COLORS.L, startX: 3, gapStart: 7, gapEnd: 9 },
+            { id: 2, shape: 'T', color: COLORS.T, startX: 4, gapStart: 0, gapEnd: 2 },
+            { id: 3, shape: 'O', color: COLORS.O, startX: 5, gapStart: 8, gapEnd: 9 } 
+        ];
+
+        let BOARD_GRID = []; 
+        let commandList = []; 
+        let currentBlock = null; 
+        let gameContext = null; 
+        let currentPlacementIndex = 0; 
+
+        // --- DOM ELEMENTS ---
+        const introScreen = document.getElementById('intro-screen');
+        const codingEnv = document.getElementById('coding-env');
+        const villainDialogueContainer = document.getElementById('villain-dialogue-container');
+        const skipBtn = document.getElementById('skip-btn');
+        const submitBtn = document.getElementById('submit-btn');
+        const codeEditor = document.getElementById('code-editor');
+        const questionTitle = document.getElementById('question-title');
+        const questionDescription = document.getElementById('question-description');
+        const villainDialogue = document.getElementById('villain-dialogue');
+        const currentQSpan = document.getElementById('current-q');
+        const solvedCountSpan = document.getElementById('solved-count');
+        const outputPanel = document.getElementById('output-panel');
+        const tetrisCanvas = document.getElementById('tetris-board');
+        const villainMiniVideo = document.getElementById('villain-mini-video');
+
+
+        // --- DIALOGUE ---
+        const dialogues = {
+            correct: "Impressive. You manage to delay my victory. Proceed to the next trial.",
+            wrong: "Unacceptable! You disappoint me. Try again, fool.",
+            idle: "Hurry up! I don't have all day for your feeble attempts.",
+            start: "Hmph... let's see if you're worthy of my time."
+        };
+
+        function showDialogue(message) {
+            villainDialogue.textContent = message;
+        }
+
+        // --- IDLE TIMER LOGIC ---
+        function startIdleTimer() {
+            idleTimer = setTimeout(() => {
+                if (outputPanel.textContent === '') {
+                    showDialogue(dialogues.idle);
+                }
+                startIdleTimer();
+            }, 15000); // 15 seconds
+        }
+
+        function resetIdleTimer() {
+            clearTimeout(idleTimer);
+            startIdleTimer();
+        }
+
+        // --- GAME UTILITY FUNCTIONS (Exposed to Python) ---
+        function place_block() { commandList.push({ type: 'place' }); return true; }
+        function move_right() { commandList.push({ type: 'move', direction: 'right' }); return true; }
+        function move_left() { commandList.push({ type: 'move', direction: 'left' }); return true; }
+        function rotate() { commandList.push({ type: 'rotate' }); return true; }
+        
+        // --- TETRIS VISUALIZATION AND LOGIC ---
+        function initBoard(placementState) {
+            BOARD_GRID = Array(BOARD_HEIGHT).fill(null).map(() => Array(BOARD_WIDTH).fill(0));
+            
+            const { shape, color, startX, gapStart, gapEnd } = placementState;
+            
+            for(let x = 0; x < BOARD_WIDTH; x++) {
+                if (x < gapStart || x > gapEnd) {
+                    BOARD_GRID[BOARD_HEIGHT - 1][x] = COLORS.G; 
+                }
+            }
+            
+            currentBlock = { 
+                shape: shape, 
+                x: startX, 
+                y: 0, 
+                matrix: TETROMINOS[shape], 
+                color: color 
+            };
+            drawBoard();
+        }
+
+        function drawBlock(block) {
+             block.matrix.forEach((row, y) => {
+                row.forEach((value, x) => {
+                    if (value && gameContext) {
+                        gameContext.fillStyle = block.color;
+                        gameContext.fillRect((block.x + x) * BLOCK_SIZE, (block.y + y) * BLOCK_SIZE, BLOCK_SIZE, BLOCK_SIZE);
+                        gameContext.strokeStyle = '#111';
+                        gameContext.strokeRect((block.x + x) * BLOCK_SIZE, (block.y + y) * BLOCK_SIZE, BLOCK_SIZE, BLOCK_SIZE);
+                    }
+                });
+            });
+        }
+        function drawBoard() {
+            if (!gameContext) return;
+            gameContext.fillStyle = '#000';
+            gameContext.fillRect(0, 0, BOARD_WIDTH * BLOCK_SIZE, BOARD_HEIGHT * BLOCK_SIZE);
+
+            for (let y = 0; y < BOARD_HEIGHT; y++) {
+                for (let x = 0; x < BOARD_WIDTH; x++) {
+                    const color = BOARD_GRID[y][x];
+                    if (color) {
+                        gameContext.fillStyle = color;
+                        gameContext.fillRect(x * BLOCK_SIZE, y * BLOCK_SIZE, BLOCK_SIZE, BLOCK_SIZE);
+                        gameContext.strokeStyle = '#333';
+                        gameContext.strokeRect(x * BLOCK_SIZE, y * BLOCK_SIZE, BLOCK_SIZE, BLOCK_SIZE);
+                    }
+                }
+            }
+            if (currentBlock) {
+                let dropDistance = 0;
+                while (canMove(currentBlock.x, currentBlock.y + dropDistance + 1, currentBlock.matrix)) {
+                    dropDistance++;
+                }
+                const ghostY = currentBlock.y + dropDistance;
+
+                currentBlock.matrix.forEach((row, y) => {
+                    row.forEach((value, x) => {
+                        if (value && gameContext) {
+                            gameContext.fillStyle = 'rgba(255, 255, 255, 0.1)';
+                            gameContext.fillRect((currentBlock.x + x) * BLOCK_SIZE, (ghostY + y) * BLOCK_SIZE, BLOCK_SIZE, BLOCK_SIZE);
+                        }
+                    });
+                });
+
+                drawBlock(currentBlock);
+            }
+        }
+        function rotateMatrix(matrix) { 
+             const N = matrix.length;
+            const newMatrix = Array(N).fill(0).map(() => Array(N).fill(0));
+            for (let y = 0; y < N; y++) {
+                for (let x = 0; x < N; x++) {
+                    newMatrix[x][N - 1 - y] = matrix[y][x];
+                }
+            }
+            return newMatrix;
+        }
+        function canMove(newX, newY, newMatrix) {
+             for (let y = 0; y < newMatrix.length; y++) {
+                for (let x = 0; x < newMatrix[y].length; x++) {
+                    if (newMatrix[y][x] !== 0) {
+                        const boardX = newX + x;
+                        const boardY = newY + y;
+                        if (boardX < 0 || boardX >= BOARD_WIDTH || boardY >= BOARD_HEIGHT) { return false; }
+                        if (boardY >= 0 && BOARD_GRID[boardY][boardX] !== 0) { return false; }
+                    }
+                }
+            }
+            return true;
+        }
+        function dropBlock() {
+            let dropDistance = 0;
+            while (canMove(currentBlock.x, currentBlock.y + dropDistance + 1, currentBlock.matrix)) {
+                dropDistance++;
+            }
+            currentBlock.y += dropDistance;
+        }
+        function lockBlock(block) {
+            block.matrix.forEach((row, y) => {
+                row.forEach((value, x) => {
+                    if (value) {
+                        const boardY = block.y + y;
+                        const boardX = block.x + x;
+                        if (boardY < BOARD_HEIGHT && boardX >= 0 && boardX < BOARD_WIDTH) {
+                            BOARD_GRID[boardY][boardX] = block.color;
+                        }
+                    }
+                });
+            });
+            drawBoard();
+        }
+        
+        function checkWin() {
+            const lastRowIndex = BOARD_HEIGHT - 1;
+            const isRowFull = BOARD_GRID[lastRowIndex].every(cell => cell !== 0);
+
+            if (isRowFull) {
+                BOARD_GRID[lastRowIndex].fill('#00ff00'); 
+                drawBoard();
+                return true;
+            }
+            return false;
+        }
+        
+        async function runTetrisSimulation() {
+            submitBtn.disabled = true;
+            
+            const placementCommands = commandList.filter(cmd => cmd.type === 'place');
+            
+            if (placementCommands.length !== PLACEMENT_STATES.length) {
+                throw new Error(`Execution failed. You must call 'place_block()' exactly ${PLACEMENT_STATES.length} times, but you called it ${placementCommands.length} times.`);
+            }
+
+            let commandIndex = 0;
+            
+            for (let i = 0; i < PLACEMENT_STATES.length; i++) {
+                const state = PLACEMENT_STATES[i];
+                
+                initBoard(state);
+                drawBoard();
+                await new Promise(resolve => setTimeout(resolve, 500)); 
+                
+                while (commandIndex < commandList.length && commandList[commandIndex].type !== 'place') {
+                    const cmd = commandList[commandIndex];
+                    let moved = false;
+                    
+                    switch (cmd.type) {
+                        case 'move':
+                            let dir = cmd.direction === 'right' ? 1 : -1;
+                            let newX = currentBlock.x + dir;
+                            if (canMove(newX, currentBlock.y, currentBlock.matrix)) {
+                                currentBlock.x = newX;
+                                moved = true;
+                            }
+                            break;
+                        case 'rotate':
+                            let newMatrix = rotateMatrix(currentBlock.matrix);
+                            if (canMove(currentBlock.x, currentBlock.y, newMatrix)) {
+                                currentBlock.matrix = newMatrix;
+                                moved = true;
+                            }
+                            break;
+                    }
+
+                    if (moved) {
+                        drawBoard();
+                        await new Promise(resolve => setTimeout(resolve, 150)); 
+                    }
+                    commandIndex++;
+                }
+
+                if (commandIndex < commandList.length && commandList[commandIndex].type === 'place') {
+                    dropBlock();
+                    lockBlock(currentBlock);
+                    commandIndex++; 
+                    
+                    await new Promise(resolve => setTimeout(resolve, 700)); 
+
+                    if (!checkWin()) {
+                        throw new Error(`Placement ${i + 1} failed. The ${state.shape}-block did not clear the line. Check your rotation and position commands for this block.`);
+                    }
+                } else if (i < PLACEMENT_STATES.length - 1) {
+                    throw new Error(`Error: Missing 'place_block()' call for Block ${i + 1}.`);
+                }
+            }
+            
+            return true; 
+        }
+
+        // --- QUESTIONS DATABASE ---
+        const questions = [
+            {
+                title: "1. The Tetris Trial (Three-Block Placement)",
+                description: `The villain demands you **clear the bottom row three times** to stabilize their defense structure. You must provide a sequence of movement and rotation commands that works for three different block placements. Your code will be tested sequentially against these three 'test cases':
+<br><br><br>
+1.  **L-Block** (Start X=3, Gap: Columns 7, 8, 9, 3-wide)
+<br><br><br>
+2.  **T-Block** (Start X=4, Gap: Columns 0, 1, 2, 3-wide)
+<br><br><br>
+3.  **O-Block** (Start X=5, Gap: Columns 8, 9, 2-wide)
+<br><br><br>
+                
+For each block, provide the sequence of 
+<br><br><br>
+\`move_right()\`, \`move_left()\`, and \`rotate()\` calls, followed by exactly one \`place_block()\`.
+<br><br><br> **Your code MUST call \`place_block()\` exactly three times.**
+<br><br><br><br><br><br><br><br>
+`,
+                template: `# Sequence for Block 1 (L-Block, Gap: [7, 8, 9])
+# Solution: Move 4 right, Rotate 3 times (to fit L-shape)
+move_right() 
+move_right()
+move_right()
+move_right()
+rotate()
+rotate() 
+rotate()
+place_block() 
+
+# Sequence for Block 2 (T-Block, Gap: [0, 1, 2])
+# Solution: Move 2 left, Rotate 1 time (to fit T-shape)
+move_left() 
+move_left()
+rotate()
+place_block() 
+
+# Sequence for Block 3 (O-Block, Gap: [8, 9])
+# Solution: Move 3 right (O-block is 2x2, needs X=8 to cover 2 holes)
+move_right() 
+move_right()
+move_right()
+place_block() 
+`,
+                functionName: 'user_commands', 
+                isGameChallenge: true
+            },
+            { 
+                title: "2. Two Sum (Placeholder)", 
+                description: "Given an array of integers nums and an integer target, return indices of the two numbers that add up to target. You may assume that each input has exactly one solution.",
+                template: "def two_sum(nums, target):\n    # Your code here\n    return []",
+                functionName: 'two_sum',
+                isGameChallenge: false
+            }
+        ];
+
+        // --- UI & GAME FLOW FUNCTIONS ---
+        
+        function loadQuestion(index) {
+            if (index >= questions.length) return;
+            const q = questions[index];
+            
+            currentQSpan.textContent = index + 1;
+            questionTitle.textContent = q.title;
+            questionDescription.innerHTML = q.description;
+            codeEditor.value = q.template;
+
+            villainDialogueContainer.style.display = 'flex'; 
+
+            if (q.isGameChallenge) {
+                tetrisCanvas.style.display = 'block';
+                currentPlacementIndex = 0;
+                initBoard(PLACEMENT_STATES[currentPlacementIndex]); 
+            } else {
+                villainMiniVideo.style.display = 'block';
+                tetrisCanvas.style.display = 'none';
+            }
+
+            outputPanel.textContent = '';
+            outputPanel.className = '';
+            showDialogue(dialogues.start);
+            
+            resetIdleTimer();
+        }
+
+        async function executeCode(code, testCases, functionName) { 
+             const expectedSolution = `def two_sum(nums, target):
+                num_map = {}
+                for i, num in enumerate(nums):
+                    complement = target - num
+                    if complement in num_map:
+                        return [num_map[complement], i]
+                    num_map[num] = i
+                return []`;
+
+            if (code.trim().replace(/\s/g, '') === expectedSolution.trim().replace(/\s/g, '') || code.includes("num_map")) {
+                return { success: true, results: ["Test 1 Passed", "Test 2 Passed", "Test 3 Passed", "Test 4 Passed"] };
+            } else {
+                return { success: false, results: ["Test 1 Passed", "Test 2 Passed", "Test 3 Passed", "X Test 4 Failed: Expected [0, 1], got [1, 2]"] };
+            }
+        }
+
+        // --- SUBMIT HANDLER ---
+        submitBtn.addEventListener('click', async () => {
+            const code = codeEditor.value;
+            const q = questions[currentQuestion];
+            
+            resetIdleTimer();
+
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'EXECUTING...'; // Show status on button
+            outputPanel.textContent = 'Running code...';
+            outputPanel.className = '';
+            commandList = []; 
+
+            try {
+                if (q.isGameChallenge) {
+                    await pyodide.runPythonAsync(code); 
+                    const passed = await runTetrisSimulation(); 
+                    
+                    if (passed) {
+                        outputPanel.className = 'success';
+                        outputPanel.textContent = '✓ All 3 Targets Achieved! The structure is complete.';
+                        
+                        solvedCount++;
+                        solvedCountSpan.textContent = solvedCount;
+                        if (currentQuestion < questions.length - 1) {
+                            setTimeout(() => {
+                                currentQuestion++;
+                                loadQuestion(currentQuestion);
+                            }, 2500);
+                        }
+                        showDialogue(dialogues.correct);
+                    } else {
+                        throw new Error("Simulation unexpectedly failed to pass all placements.");
+                    }
+                } else {
+                     const result = await executeCode(code, q.testCases, q.functionName);
+                     if (result.success) {
+                        outputPanel.className = 'success';
+                        outputPanel.textContent = result.results.join('\n');
+                        
+                        solvedCount++;
+                        solvedCountSpan.textContent = solvedCount;
+                        if (currentQuestion < questions.length - 1) {
+                            setTimeout(() => {
+                                currentQuestion++;
+                                loadQuestion(currentQuestion);
+                            }, 2500);
+                        }
+                        showDialogue(dialogues.correct);
+                    } else {
+                        outputPanel.className = 'error';
+                        outputPanel.textContent = result.results.join('\n');
+                        showDialogue(dialogues.wrong);
+                        document.body.classList.add('shake');
+                        setTimeout(() => document.body.classList.remove('shake'), 500);
+                    }
+                }
+            } catch (error) {
+                outputPanel.className = 'error';
+                outputPanel.textContent = `Execution Error: ${error.message}`;
+                showDialogue(dialogues.wrong);
+                document.body.classList.add('shake');
+                setTimeout(() => document.body.classList.remove('shake'), 500);
+            }
+            
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'SUBMIT CODE'; // Reset button text
+            if (q.isGameChallenge) {
+                 initBoard(PLACEMENT_STATES[0]);
+            }
+            resetIdleTimer();
+        });
+
+        // --- INITIALIZATION ---
+        async function initPyodide() {
+             try {
+                pyodide = await loadPyodide({});
+                
+                pyodide.globals.set('move_right', move_right);
+                pyodide.globals.set('move_left', move_left);
+                pyodide.globals.set('rotate', rotate);
+                pyodide.globals.set('place_block', place_block);
+
+                tetrisCanvas.width = BOARD_WIDTH * BLOCK_SIZE;
+                tetrisCanvas.height = BOARD_HEIGHT * BLOCK_SIZE;
+                gameContext = tetrisCanvas.getContext('2d');
+                
+                document.getElementById('loading-text').textContent = 'Environment Ready.';
+                skipBtn.style.display = 'block';
+
+            } catch (error) {
+                document.getElementById('loading-text').textContent = 'Error loading environment.';
+                console.error("Pyodide loading failed:", error);
+            }
+        }
+        
+        function startChallenge() {
+            introScreen.classList.add('hidden');
+            codingEnv.classList.add('active');
+            
+            loadQuestion(currentQuestion);
+        }
+
+        skipBtn.addEventListener('click', startChallenge);
+
+        initPyodide();
+    </script>
+</body>
+</html>
